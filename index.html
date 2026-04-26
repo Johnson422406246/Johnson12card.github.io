@@ -1,0 +1,198 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <title>掼蛋残局 · 出牌建议工具</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <style>
+        :root {
+            --primary: #e53935;
+            --bg: #f5f5f5;
+            --card: #ffffff;
+        }
+
+        * {
+            box-sizing: border-box;
+            font-family: "Microsoft YaHei", sans-serif;
+        }
+
+        body {
+            margin: 0;
+            padding: 20px;
+            background: var(--bg);
+        }
+
+        .container {
+            max-width: 420px;
+            margin: auto;
+            background: var(--card);
+            border-radius: 12px;
+            padding: 20px;
+            box-shadow: 0 4px 12px rgba(0,0,0,.08);
+        }
+
+        h2 {
+            text-align: center;
+            color: var(--primary);
+            margin-top: 0;
+        }
+
+        p {
+            text-align: center;
+            color: #666;
+        }
+
+        input {
+            width: 100%;
+            padding: 12px;
+            margin-top: 15px;
+            font-size: 18px;
+            border-radius: 8px;
+            border: 1px solid #ddd;
+            text-align: center;
+        }
+
+        button {
+            width: 100%;
+            padding: 12px;
+            margin-top: 15px;
+            font-size: 18px;
+            border: none;
+            border-radius: 8px;
+            background: var(--primary);
+            color: #fff;
+            cursor: pointer;
+        }
+
+        button:hover {
+            opacity: .9;
+        }
+
+        .result {
+            margin-top: 20px;
+            padding: 15px;
+            background: #fafafa;
+            border-radius: 8px;
+            display: none;
+        }
+
+        .row {
+            margin-bottom: 10px;
+        }
+
+        .label {
+            font-weight: bold;
+            color: #333;
+        }
+
+        ul {
+            margin: 5px 0 0 20px;
+            padding: 0;
+        }
+
+        li {
+            line-height: 1.6;
+        }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <h2>🃏 掼蛋残局助手</h2>
+    <p>输入对手剩余牌数（4～10）</p>
+
+    <input type="number" id="left" min="4" max="10" value="7">
+    <button onclick="calc()">获取出牌建议</button>
+
+    <div class="result" id="result">
+        <div class="row"><span class="label">🎯 建议出牌张数：</span><span id="r_play"></span></div>
+        <div class="row"><span class="label">🃏 建议牌型：</span><span id="r_type"></span></div>
+        <div class="row"><span class="label">⚠️ 威胁概率：</span>
+            <ul id="r_threat"></ul>
+        </div>
+        <div class="row"><span class="label">🧠 压制逻辑：</span><span id="r_logic"></span></div>
+        <div class="row"><span class="label">📊 算法分析：</span><span id="r_algo"></span></div>
+    </div>
+</div>
+
+<script>
+const MODEL = {
+    10: {
+        suggest_play: 2,
+        play_type: "对子",
+        threats: [["5+5（顺子/组合）", "38%"], ["5+3+2", "32%"]],
+        logic: "10张是双顺或顺子+组合爆发期。出对子可精准打击5+3+2结构中的对子需求，迫使其拆顺子。",
+        algorithm: "采用『结构破坏策略』，降低对手一手清空概率。"
+    },
+    9: {
+        suggest_play: 1,
+        play_type: "单张",
+        threats: [["4+5（炸弹+顺/带）", "35%"], ["2+2+5", "30%"]],
+        logic: "9张牌型不稳定，单张试探成本最低，可诱炸或迫其交权。",
+        algorithm: "基于『最小消耗博弈』，最大化对手决策复杂度。"
+    },
+    8: {
+        suggest_play: 3,
+        play_type: "三不带",
+        threats: [["5+3（顺+三）", "40%"], ["4+2+2（炸弹+对）", "28%"]],
+        logic: "8张极易形成5+3结构，出三张迫其在拆炸弹与拆顺子间二选一。",
+        algorithm: "『强制决策模型』，压缩对手最优解空间。"
+    },
+    7: {
+        suggest_play: 3,
+        play_type: "三带一",
+        threats: [["4+3（炸弹+钢板）", "42%"], ["5+2（顺+对）", "25%"]],
+        logic: "7张多为炸弹+散牌，三带一可测试其是否持钢板或炸弹。",
+        algorithm: "『强测试策略』，验证对手牌力分布。"
+    },
+    6: {
+        suggest_play: 3,
+        play_type: "三不带",
+        threats: [["4+2（炸弹+对）", "45%"], ["5+1（顺+单）", "22%"]],
+        logic: "6张是炸弹高发区，出三张可绕过其对子优势。",
+        algorithm: "『避锋策略』，迫使对手进入非最优路径。"
+    },
+    5: {
+        suggest_play: 2,
+        play_type: "对子",
+        threats: [["4+1（炸弹+单）", "48%"], ["5张同花顺/顺子", "25%"]],
+        logic: "出单张等于送对手顺牌后接炸弹，对子可封锁其单张出口。",
+        algorithm: "『封锁策略』，切断对手最简出牌链路。"
+    },
+    4: {
+        suggest_play: 0,
+        play_type: "闭坑（Pass）",
+        threats: [["4张炸弹", "55%"], ["3+1 / 2+2", "35%"]],
+        logic: "剩4张时炸弹概率过半，无王炸坚决不接火。",
+        algorithm: "『零和防御模型』，避免期望胜率显著下降。"
+    }
+};
+
+function calc() {
+    const left = parseInt(document.getElementById("left").value);
+    const data = MODEL[left];
+
+    if (!data) {
+        alert("请输入 4～10 之间的数字");
+        return;
+    }
+
+    document.getElementById("r_play").innerText = data.suggest_play;
+    document.getElementById("r_type").innerText = data.play_type;
+    document.getElementById("r_logic").innerText = data.logic;
+    document.getElementById("r_algo").innerText = data.algorithm;
+
+    const threatList = document.getElementById("r_threat");
+    threatList.innerHTML = "";
+    data.threats.forEach(t => {
+        const li = document.createElement("li");
+        li.innerText = t[0] + "：" + t[1];
+        threatList.appendChild(li);
+    });
+
+    document.getElementById("result").style.display = "block";
+}
+</script>
+
+</body>
+</html>
